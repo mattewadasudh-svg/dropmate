@@ -9,7 +9,9 @@ public class User {
     private Long id;
     private String name;
     @Column(unique = true)
+    private String email;
+    @Column(unique = true)
     private String phone;
     private boolean aadhaarVerified;
-    private String maskedAadhaar;   // only the last 4 digits are real
+    private String maskedAadhaar;
 }
