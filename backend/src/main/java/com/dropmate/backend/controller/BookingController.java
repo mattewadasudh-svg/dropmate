@@ -6,8 +6,10 @@ import java.math.BigDecimal;
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
 import java.util.Map;
-import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.*;
 import org.springframework.http.HttpStatus;
+import org.springframework.mail.SimpleMailMessage;
+import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -18,33 +20,30 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @RequestMapping("/api/bookings")
 public class BookingController {
-    private final BookingRepository bookings;
-    private final TripRepository trips;
-    private final UserRepository users;
-    private final SecureRandom random = new SecureRandom();
+    @Autowired private BookingRepository bookings;
+    @Autowired private TripRepository trips;
+    @Autowired private UserRepository users;
     @Autowired private PaymentRepository payments;
     @Autowired private SimpMessagingTemplate live;
+    @Autowired private JavaMailSender mail;
+    @Value("${razorpay.key}") private String key;
+    @Value("${razorpay.secret}") private String secret;
+    private final SecureRandom random = new SecureRandom();
 
-    public BookingController(BookingRepository bookings, TripRepository trips, UserRepository users) {
-        this.bookings = bookings;
-        this.trips = trips;
-        this.users = users;
-    }
-
-    record BookingRequest(Long tripId, String itemCategory, String itemDescription,
-                          BigDecimal weightKg, String receiverName, String receiverPhone) {}
-    record BookingResponse(Long id, String pickupOtp, String deliveryOtp, BigDecimal amount) {}
+    record BookingRequest(Long tripId, String itemCategory, String itemDescription, BigDecimal weightKg,
+                          String receiverName, String receiverPhone, String receiverEmail) {}
+    record BookingResponse(Long id, String pickupOtp, BigDecimal amount) {}
 
     @PostMapping
     @Transactional
     public BookingResponse book(@AuthenticationPrincipal Jwt jwt, @RequestBody BookingRequest r) {
         User sender = users.findById(Long.valueOf(jwt.getSubject())).orElseThrow();
         Trip trip = trips.findById(r.tripId()).orElseThrow();
-
         check(sender.isAadhaarVerified(), "Verify Aadhaar first");
         check(!trip.getTraveler().getId().equals(sender.getId()), "This is your own trip");
         check(trip.getDepartureTime().isAfter(LocalDateTime.now()), "Trip already left");
         check(r.weightKg() != null && r.weightKg().signum() > 0, "Invalid weight");
+        check(r.receiverEmail() != null && r.receiverEmail().contains("@"), "Receiver email needed");
 
         Booking b = new Booking();
         b.setTrip(trip);
@@ -54,13 +53,14 @@ public class BookingController {
         b.setWeightKg(r.weightKg());
         b.setReceiverName(r.receiverName());
         b.setReceiverPhone(r.receiverPhone());
+        b.setReceiverEmail(r.receiverEmail());
         b.setPickupOtp(otp());
         b.setDeliveryOtp(otp());
         b.setStatus(Booking.Status.BOOKED);
 
         check(trips.reserve(trip.getId(), r.weightKg()) == 1, "Not enough space");
         bookings.save(b);
-        return new BookingResponse(b.getId(), b.getPickupOtp(), b.getDeliveryOtp(),
+        return new BookingResponse(b.getId(), b.getPickupOtp(),
                 r.weightKg().multiply(trip.getPricePerKg()));
     }
 
@@ -68,8 +68,8 @@ public class BookingController {
     public String pickup(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id,
                          @RequestParam String otp) {
         Booking b = myDelivery(jwt, id);
-        check(b.getStatus() == Booking.Status.BOOKED && otp.equals(b.getPickupOtp()), "Wrong OTP or step");
-        check(payments.findByBookingId(id).map(p -> p.getStatus() == Payment.Status.HELD)
+        check(b.getStatus() == Booking.Status.BOOKED, "Wrong step");
+        checkOtp(b, otp, b.getPickupOtp());        check(payments.findByBookingId(id).map(p -> p.getStatus() == Payment.Status.HELD)
               .orElse(false), "Not paid yet");
         b.setStatus(Booking.Status.IN_TRANSIT);
         bookings.save(b);
@@ -81,8 +81,8 @@ public class BookingController {
     public String deliver(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id,
                           @RequestParam String otp) {
         Booking b = myDelivery(jwt, id);
-        check(b.getStatus() == Booking.Status.IN_TRANSIT && otp.equals(b.getDeliveryOtp()), "Wrong OTP or step");
-        b.setStatus(Booking.Status.DELIVERED);
+        check(b.getStatus() == Booking.Status.IN_TRANSIT, "Wrong step");
+        checkOtp(b, otp, b.getDeliveryOtp());        b.setStatus(Booking.Status.DELIVERED);
         bookings.save(b);
         payments.findByBookingId(id).ifPresent(p -> {
             p.setStatus(Payment.Status.RELEASED);
@@ -100,11 +100,9 @@ public class BookingController {
         live.convertAndSend("/topic/parcel/" + id, (Object) Map.of("lat", lat, "lng", lng));
         return "SENT";
     }
-        @org.springframework.beans.factory.annotation.Value("${razorpay.key}") private String key;
-    @org.springframework.beans.factory.annotation.Value("${razorpay.secret}") private String secret;
 
     @PostMapping("/{id}/cancel")
-    @Transactional(rollbackFor = Exception.class)   // undo everything if refund fails
+    @Transactional(rollbackFor = Exception.class)
     public String cancel(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) throws Exception {
         Booking b = bookings.findById(id).orElseThrow();
         Long me = Long.valueOf(jwt.getSubject());
@@ -113,16 +111,31 @@ public class BookingController {
         check(bookings.move(id, Booking.Status.BOOKED, Booking.Status.CANCELLED) == 1,
               "Too late to cancel");
         trips.release(b.getTrip().getId(), b.getWeightKg());
+        String who = me.equals(b.getSender().getId()) ? "sender" : "traveler";
+        b.setStatus(Booking.Status.CANCELLED);
+        b.setCancelledBy(who);
 
+        String refund = "";
         var p = payments.findByBookingId(id).orElse(null);
         if (p != null && p.getStatus() == Payment.Status.HELD) {
             p.setStatus(Payment.Status.REFUNDED);
             payments.save(p);
             new com.razorpay.RazorpayClient(key, secret).payments.refund(p.getRazorpayPaymentId());
+            refund = " A refund to the sender has been started.";
+        }
+
+        var msg = new SimpleMailMessage();
+        msg.setTo(b.getSender().getEmail(), b.getTrip().getTraveler().getEmail());
+        msg.setSubject("DropMate booking " + id + " cancelled");
+        msg.setText("Cancelled by the " + who + "." + refund);
+        try {
+            mail.send(msg);
+        } catch (Exception e) {
+            System.out.println("Cancel email failed: " + e.getMessage());
         }
         return "CANCELLED";
     }
-    // only this trip's traveler may update the parcel
+
     private Booking myDelivery(Jwt jwt, Long id) {
         Booking b = bookings.findById(id).orElseThrow();
         check(b.getTrip().getTraveler().getId().equals(Long.valueOf(jwt.getSubject())), "Not your trip");
@@ -131,6 +144,16 @@ public class BookingController {
 
     private String otp() {
         return String.valueOf(1000 + random.nextInt(9000));
+    }
+        private void checkOtp(Booking b, String given, String real) {
+        int tries = b.getOtpTries() == null ? 0 : b.getOtpTries();
+        check(tries < 5, "Too many wrong tries");
+        if (!real.equals(given)) {
+            b.setOtpTries(tries + 1);
+            bookings.save(b);
+            check(false, "Wrong OTP");
+        }
+        b.setOtpTries(0);
     }
 
     private void check(boolean ok, String message) {

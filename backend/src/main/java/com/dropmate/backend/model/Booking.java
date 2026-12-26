@@ -7,19 +7,16 @@ import java.math.BigDecimal;
 @Entity @Table(name = "bookings") @Getter @Setter
 public class Booking {
     public enum Status { PENDING, BOOKED, IN_TRANSIT, DELIVERED, CANCELLED }
+
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
-    @ManyToOne
-    private Trip trip;
-    @ManyToOne
-    private User sender;
-    private String itemCategory;
-    private String itemDescription;
+    @ManyToOne private Trip trip;
+    @ManyToOne private User sender;
+    private String itemCategory, itemDescription;
     private BigDecimal weightKg;
-    private String receiverName;
-    private String receiverPhone;
-    private String pickupOtp;
-    private String deliveryOtp;
+    private String receiverName, receiverPhone, receiverEmail;
+    private String pickupOtp, deliveryOtp, cancelledBy;
+    private Integer otpTries;
     @Enumerated(EnumType.STRING)
     private Status status = Status.PENDING;
 }
