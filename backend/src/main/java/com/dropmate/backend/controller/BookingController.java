@@ -133,6 +133,17 @@ public class BookingController {
         } catch (Exception e) {
             System.out.println("Cancel email failed: " + e.getMessage());
         }
+            if (!refund.isEmpty()) {   // only paid bookings sent the receiver an OTP
+            var note = new SimpleMailMessage();
+            note.setTo(b.getReceiverEmail());
+            note.setSubject("DropMate delivery cancelled");
+            note.setText("This delivery was cancelled. Please ignore the OTP sent earlier.");
+            try {
+                mail.send(note);
+            } catch (Exception e) {
+                System.out.println("Receiver email failed: " + e.getMessage());
+            }
+        }
         return "CANCELLED";
     }
 
