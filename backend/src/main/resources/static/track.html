@@ -1,0 +1,22 @@
+<meta charset="utf-8">
+<input id="id" placeholder="Booking id">
+<input id="t" placeholder="Sender token">
+<button onclick="track()">Track</button>
+<ul id="log"></ul>
+<script src="https://cdn.jsdelivr.net/npm/@stomp/stompjs@7.0.0/bundles/stomp.umd.min.js"></script>
+<script>
+function add(text) {
+  const li = document.createElement('li');
+  li.textContent = text;
+  log.appendChild(li);
+}
+function track() {
+  const c = new StompJs.Client({ brokerURL: 'ws://' + location.host + '/ws' });
+  c.onConnect = () => {
+    c.subscribe('/topic/parcel/' + id.value, m => add(m.body), { token: t.value });
+    add('Connected');
+  };
+  c.onStompError = () => add('Not allowed');
+  c.activate();
+}
+</script>

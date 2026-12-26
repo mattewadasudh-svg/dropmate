@@ -5,7 +5,10 @@ import com.dropmate.backend.repository.*;
 import java.math.BigDecimal;
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
+import java.util.Map;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,8 +22,9 @@ public class BookingController {
     private final TripRepository trips;
     private final UserRepository users;
     private final SecureRandom random = new SecureRandom();
-    @org.springframework.beans.factory.annotation.Autowired
-    private PaymentRepository payments;
+    @Autowired private PaymentRepository payments;
+    @Autowired private SimpMessagingTemplate live;
+
     public BookingController(BookingRepository bookings, TripRepository trips, UserRepository users) {
         this.bookings = bookings;
         this.trips = trips;
@@ -69,6 +73,7 @@ public class BookingController {
               .orElse(false), "Not paid yet");
         b.setStatus(Booking.Status.IN_TRANSIT);
         bookings.save(b);
+        live.convertAndSend("/topic/parcel/" + id, (Object) Map.of("status", "IN_TRANSIT"));
         return "IN_TRANSIT";
     }
 
@@ -83,7 +88,17 @@ public class BookingController {
             p.setStatus(Payment.Status.RELEASED);
             payments.save(p);
         });
+        live.convertAndSend("/topic/parcel/" + id, (Object) Map.of("status", "DELIVERED"));
         return "DELIVERED";
+    }
+
+    @PostMapping("/{id}/location")
+    public String location(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id,
+                           @RequestParam double lat, @RequestParam double lng) {
+        Booking b = myDelivery(jwt, id);
+        check(b.getStatus() == Booking.Status.IN_TRANSIT, "Not in transit");
+        live.convertAndSend("/topic/parcel/" + id, (Object) Map.of("lat", lat, "lng", lng));
+        return "SENT";
     }
 
     // only this trip's traveler may update the parcel
@@ -100,5 +115,4 @@ public class BookingController {
     private void check(boolean ok, String message) {
         if (!ok) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, message);
     }
-    
 }
