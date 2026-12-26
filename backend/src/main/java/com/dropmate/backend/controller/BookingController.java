@@ -100,7 +100,28 @@ public class BookingController {
         live.convertAndSend("/topic/parcel/" + id, (Object) Map.of("lat", lat, "lng", lng));
         return "SENT";
     }
+        @org.springframework.beans.factory.annotation.Value("${razorpay.key}") private String key;
+    @org.springframework.beans.factory.annotation.Value("${razorpay.secret}") private String secret;
 
+    @PostMapping("/{id}/cancel")
+    @Transactional(rollbackFor = Exception.class)   // undo everything if refund fails
+    public String cancel(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) throws Exception {
+        Booking b = bookings.findById(id).orElseThrow();
+        Long me = Long.valueOf(jwt.getSubject());
+        check(me.equals(b.getSender().getId()) || me.equals(b.getTrip().getTraveler().getId()),
+              "Not your booking");
+        check(bookings.move(id, Booking.Status.BOOKED, Booking.Status.CANCELLED) == 1,
+              "Too late to cancel");
+        trips.release(b.getTrip().getId(), b.getWeightKg());
+
+        var p = payments.findByBookingId(id).orElse(null);
+        if (p != null && p.getStatus() == Payment.Status.HELD) {
+            p.setStatus(Payment.Status.REFUNDED);
+            payments.save(p);
+            new com.razorpay.RazorpayClient(key, secret).payments.refund(p.getRazorpayPaymentId());
+        }
+        return "CANCELLED";
+    }
     // only this trip's traveler may update the parcel
     private Booking myDelivery(Jwt jwt, Long id) {
         Booking b = bookings.findById(id).orElseThrow();

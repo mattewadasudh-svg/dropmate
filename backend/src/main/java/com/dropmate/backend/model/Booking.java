@@ -6,8 +6,7 @@ import java.math.BigDecimal;
 
 @Entity @Table(name = "bookings") @Getter @Setter
 public class Booking {
-    public enum Status { PENDING, BOOKED, IN_TRANSIT, DELIVERED }
-
+    public enum Status { PENDING, BOOKED, IN_TRANSIT, DELIVERED, CANCELLED }
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
     @ManyToOne

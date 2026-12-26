@@ -26,4 +26,7 @@ public interface TripRepository extends JpaRepository<Trip, Long> {
     @Query("UPDATE Trip t SET t.availableWeightKg = t.availableWeightKg - :weight " +
            "WHERE t.id = :id AND t.availableWeightKg >= :weight")
     int reserve(Long id, java.math.BigDecimal weight);
+        @Modifying
+    @Query("UPDATE Trip t SET t.availableWeightKg = t.availableWeightKg + :weight WHERE t.id = :id")
+    void release(Long id, java.math.BigDecimal weight);
 }

@@ -53,7 +53,8 @@ public class PaymentController {
         data.put("razorpay_order_id", p.getRazorpayOrderId());
         data.put("razorpay_payment_id", paymentId);
         data.put("razorpay_signature", signature);
-        check(p.getStatus() == Payment.Status.CREATED
+                check(p.getStatus() == Payment.Status.CREATED
+              && p.getBooking().getStatus() == Booking.Status.BOOKED
               && Utils.verifyPaymentSignature(data, secret));
         p.setRazorpayPaymentId(paymentId);
         p.setStatus(Payment.Status.HELD);

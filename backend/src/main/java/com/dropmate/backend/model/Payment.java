@@ -6,8 +6,7 @@ import java.math.BigDecimal;
 
 @Entity @Table(name = "payments") @Getter @Setter
 public class Payment {
-    public enum Status { CREATED, HELD, RELEASED }
-
+    public enum Status { CREATED, HELD, RELEASED, REFUNDED }
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
     @OneToOne
