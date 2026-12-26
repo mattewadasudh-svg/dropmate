@@ -20,4 +20,10 @@ public interface TripRepository extends JpaRepository<Trip, Long> {
         """, nativeQuery = true)
     List<Trip> search(double pLat, double pLng, double dLat, double dLng,
                       double weight, double meters);
+
+    // takes space only if enough is left
+    @Modifying
+    @Query("UPDATE Trip t SET t.availableWeightKg = t.availableWeightKg - :weight " +
+           "WHERE t.id = :id AND t.availableWeightKg >= :weight")
+    int reserve(Long id, java.math.BigDecimal weight);
 }

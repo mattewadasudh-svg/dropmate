@@ -1,0 +1,20 @@
+<meta charset="utf-8">
+<input id="id" placeholder="Booking id">
+<input id="t" placeholder="Sender token">
+<button onclick="pay()">Pay</button>
+<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+<script>
+async function pay() {
+  const h = { Authorization: 'Bearer ' + t.value };
+  const res = await fetch('/api/payments/order/' + id.value, { method: 'POST', headers: h });
+  if (!res.ok) return alert('Order failed: ' + res.status);
+  const o = await res.json();
+  new Razorpay({ key: o.key, order_id: o.orderId, name: 'DropMate',
+    handler: async r => {
+      const q = new URLSearchParams({ paymentId: r.razorpay_payment_id, signature: r.razorpay_signature });
+      const v = await fetch('/api/payments/verify/' + id.value + '?' + q, { method: 'POST', headers: h });
+      alert(v.ok ? 'Payment held ✅' : 'Verification failed');
+    }
+  }).open();
+}
+</script>
