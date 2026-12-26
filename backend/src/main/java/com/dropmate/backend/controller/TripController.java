@@ -45,6 +45,11 @@ public class TripController {
         if (!user.isAadhaarVerified()) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Verify Aadhaar first");
         }
+                if (r.departureTime() == null || !r.departureTime().isAfter(LocalDateTime.now())
+                || r.availableWeightKg() == null || r.availableWeightKg().signum() <= 0
+                || r.pricePerKg() == null || r.pricePerKg().signum() <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid trip");
+        }
         Trip t = new Trip();
         t.setTraveler(user);
         t.setFromCity(r.fromCity());

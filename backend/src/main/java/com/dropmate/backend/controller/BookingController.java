@@ -67,6 +67,7 @@ public class BookingController {
     @PostMapping("/{id}/pickup")
     public String pickup(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id,
                          @RequestParam String otp) {
+                            
         Booking b = myDelivery(jwt, id);
         check(b.getStatus() == Booking.Status.BOOKED, "Wrong step");
         checkOtp(b, otp, b.getPickupOtp());        check(payments.findByBookingId(id).map(p -> p.getStatus() == Payment.Status.HELD)
@@ -146,7 +147,24 @@ public class BookingController {
         }
         return "CANCELLED";
     }
-
+        @GetMapping("/mine")
+    public java.util.List<Map<String, Object>> mine(@AuthenticationPrincipal Jwt jwt) {
+        Long me = Long.valueOf(jwt.getSubject());
+        return bookings.findBySender_IdOrTrip_Traveler_IdOrderByIdDesc(me, me).stream().map(b -> {
+            boolean sender = b.getSender().getId().equals(me);
+            Map<String, Object> m = new java.util.HashMap<>();
+            m.put("id", b.getId());
+            m.put("role", sender ? "sender" : "traveler");
+            m.put("route", b.getTrip().getFromCity() + " → " + b.getTrip().getToCity());
+            m.put("item", b.getItemDescription());
+            m.put("status", b.getStatus());
+            m.put("payment", payments.findByBookingId(b.getId())
+                    .map(p -> p.getStatus().name()).orElse("CREATED"));
+            m.put("pickupOtp", sender ? b.getPickupOtp() : null);
+            m.put("cancelledBy", b.getCancelledBy());
+            return m;
+        }).toList();
+    } 
     private Booking myDelivery(Jwt jwt, Long id) {
         Booking b = bookings.findById(id).orElseThrow();
         check(b.getTrip().getTraveler().getId().equals(Long.valueOf(jwt.getSubject())), "Not your trip");

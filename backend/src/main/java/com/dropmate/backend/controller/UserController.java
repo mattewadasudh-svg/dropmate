@@ -30,4 +30,10 @@ public class UserController {
         user.setAadhaarVerified(true);
         return users.save(user);
     }
+    @PostMapping("/api/users/me/name")
+    public User setName(@AuthenticationPrincipal Jwt jwt, @RequestParam String name) {
+        User user = me(jwt);
+        user.setName(name);
+        return users.save(user);
+    }
 }
