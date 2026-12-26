@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-
+import LiveMap from './LiveMap'
+import ShareLocation from './ShareLocation'
 export default function Activity() {
   const [list, setList] = useState([])
   const [otp, setOtp] = useState({})
@@ -46,6 +47,9 @@ export default function Activity() {
                 </button>
               </div>
             )}
+            {b.status === 'IN_TRANSIT' && (b.role === 'sender'
+              ? <LiveMap id={b.id} onStatus={load} />
+              : <ShareLocation id={b.id} />)}
             {b.status === 'BOOKED' && (
               <button className="text-red-600" onClick={() => act(`${b.id}/cancel`)}>Cancel booking</button>
             )}
