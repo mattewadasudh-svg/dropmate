@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import PlaceInput from './PlaceInput'
+import Banner from './Banner'
+import photo from './assets/travel3.jpg'
 const input = 'mt-1 w-full rounded-xl border border-slate-300 bg-white p-3 text-base'
 
 export default function PostTrip() {
@@ -38,6 +40,7 @@ export default function PostTrip() {
 
   return (
     <div className="space-y-3">
+            <Banner photo={photo} />
       <h2 className="text-2xl font-bold">Post your trip</h2>
       <PlaceInput placeholder="From" onPick={p => setTrip(t => ({ ...t, from: p }))} />
       <PlaceInput placeholder="To" onPick={p => setTrip(t => ({ ...t, to: p }))} />

@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import Book from './Book'
+import Banner from './Banner'
+import photo from './assets/travel2.jpg'
 import PlaceInput from './PlaceInput'
 const input = 'w-full rounded-xl border border-slate-300 bg-white p-3 text-base'
 
@@ -30,6 +32,7 @@ export default function Search() {
 
   return (
     <div className="space-y-3">
+            <Banner photo={photo} />
       <h2 className="text-2xl font-bold">Send a parcel</h2>
       <PlaceInput placeholder="Leaving from" onPick={setFrom} />
       <PlaceInput placeholder="Going to" onPick={setTo} />

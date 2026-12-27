@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react'
 import LiveMap from './LiveMap'
 import ShareLocation from './ShareLocation'
+
+const words = { BOOKED: 'Booked', IN_TRANSIT: 'On the way', DELIVERED: 'Delivered', CANCELLED: 'Cancelled' }
+const titles = { sender: 'You are sending', traveler: 'You are carrying', receiver: 'Coming to you' }
+
 export default function Activity() {
   const [list, setList] = useState([])
   const [otp, setOtp] = useState({})
@@ -30,11 +34,17 @@ export default function Activity() {
         return (
           <div key={b.id} className="space-y-2 rounded-2xl bg-white p-4 shadow">
             <p className="font-semibold">#{b.id} · {b.route}</p>
-            <p className="text-sm text-slate-500">
-              {b.role === 'sender' ? 'You are sending' : 'You are carrying'}: {b.item}
+            <p className="text-sm text-slate-500">{titles[b.role]}: {b.item}</p>
+            <p>
+              {words[b.status]}{b.cancelledBy && ` by ${b.cancelledBy}`}
+              {b.role !== 'receiver' && ` · Payment: ${b.payment === 'CREATED' ? 'NOT PAID' : b.payment}`}
             </p>
-            <p>{b.status}{b.cancelledBy && ` by ${b.cancelledBy}`} · Payment: {b.payment === 'CREATED' ? 'NOT PAID' : b.payment}</p>
+            {b.contacts.map(c => <p key={c} className="text-sm break-words">{c}</p>)}
             {b.pickupOtp && b.status === 'BOOKED' && <p>Pickup OTP: <b>{b.pickupOtp}</b></p>}
+            {b.deliveryOtp && <p>Delivery OTP: <b>{b.deliveryOtp}</b> (share only after you get the parcel)</p>}
+            {b.status === 'IN_TRANSIT' && (b.role === 'traveler'
+              ? <ShareLocation id={b.id} />
+              : <LiveMap id={b.id} onStatus={load} />)}
             {b.role === 'traveler' && step && (
               <div className="flex gap-2">
                 <input className="min-w-0 flex-1 rounded-xl border border-slate-300 p-3"
@@ -47,10 +57,7 @@ export default function Activity() {
                 </button>
               </div>
             )}
-            {b.status === 'IN_TRANSIT' && (b.role === 'sender'
-              ? <LiveMap id={b.id} onStatus={load} />
-              : <ShareLocation id={b.id} />)}
-            {b.status === 'BOOKED' && (
+            {b.role !== 'receiver' && b.status === 'BOOKED' && (
               <button className="text-red-600" onClick={() => act(`${b.id}/cancel`)}>Cancel booking</button>
             )}
           </div>

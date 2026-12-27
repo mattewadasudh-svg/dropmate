@@ -75,6 +75,8 @@ public class BookingController {
         b.setStatus(Booking.Status.IN_TRANSIT);
         bookings.save(b);
         live.convertAndSend("/topic/parcel/" + id, (Object) Map.of("status", "IN_TRANSIT"));
+                email(b.getReceiverEmail(), "Your parcel is on the way", "Log in to DropMate with this email to track it.");
+        email(b.getSender().getEmail(), "Your parcel was picked up", "Track it in DropMate.");
         return "IN_TRANSIT";
     }
 
@@ -90,6 +92,8 @@ public class BookingController {
             payments.save(p);
         });
         live.convertAndSend("/topic/parcel/" + id, (Object) Map.of("status", "DELIVERED"));
+                email(b.getReceiverEmail(), "Parcel delivered", "Your DropMate parcel was marked delivered.");
+        email(b.getSender().getEmail(), "Parcel delivered", "Your DropMate parcel was marked delivered.");
         return "DELIVERED";
     }
 
@@ -147,24 +151,59 @@ public class BookingController {
         }
         return "CANCELLED";
     }
-        @GetMapping("/mine")
+            @GetMapping("/mine")
     public java.util.List<Map<String, Object>> mine(@AuthenticationPrincipal Jwt jwt) {
-        Long me = Long.valueOf(jwt.getSubject());
-        return bookings.findBySender_IdOrTrip_Traveler_IdOrderByIdDesc(me, me).stream().map(b -> {
-            boolean sender = b.getSender().getId().equals(me);
+        User me = users.findById(Long.valueOf(jwt.getSubject())).orElseThrow();
+        var list = new java.util.ArrayList<Map<String, Object>>();
+        for (Booking b : bookings.findBySender_IdOrTrip_Traveler_IdOrReceiverEmailIgnoreCaseOrderByIdDesc(
+                me.getId(), me.getId(), me.getEmail())) {
+            User s = b.getSender(), t = b.getTrip().getTraveler();
+            String role = s.getId().equals(me.getId()) ? "sender"
+                    : t.getId().equals(me.getId()) ? "traveler" : "receiver";
+            String payment = payments.findByBookingId(b.getId())
+                    .map(p -> p.getStatus().name()).orElse("CREATED");
+            if (role.equals("receiver") && payment.equals("CREATED")) continue;
+
+            var contacts = new java.util.ArrayList<String>();
+            if (payment.equals("HELD")) {   // only while paid and not finished
+                if (!role.equals("sender")) contacts.add(contact("Sender", s.getName(), s.getEmail(), s.getPhone()));
+                if (!role.equals("traveler")) contacts.add(contact("Traveler", t.getName(), t.getEmail(), t.getPhone()));
+                if (!role.equals("receiver")) contacts.add(contact("Receiver", b.getReceiverName(),
+                        b.getReceiverEmail(), b.getReceiverPhone()));
+            }
             Map<String, Object> m = new java.util.HashMap<>();
             m.put("id", b.getId());
-            m.put("role", sender ? "sender" : "traveler");
+            m.put("role", role);
             m.put("route", b.getTrip().getFromCity() + " → " + b.getTrip().getToCity());
             m.put("item", b.getItemDescription());
             m.put("status", b.getStatus());
-            m.put("payment", payments.findByBookingId(b.getId())
-                    .map(p -> p.getStatus().name()).orElse("CREATED"));
-            m.put("pickupOtp", sender ? b.getPickupOtp() : null);
+            m.put("payment", payment);
+            m.put("contacts", contacts);
+            m.put("pickupOtp", role.equals("sender") ? b.getPickupOtp() : null);
+            m.put("deliveryOtp", role.equals("receiver") && payment.equals("HELD") ? b.getDeliveryOtp() : null);
             m.put("cancelledBy", b.getCancelledBy());
-            return m;
-        }).toList();
-    } 
+            list.add(m);
+        }
+        return list;
+    }
+
+    private String contact(String label, String name, String email, String phone) {
+        return label + ": " + (name == null ? "No name" : name) + " · " + email
+                + " · " + (phone == null ? "no phone" : phone);
+    }
+
+    private void email(String to, String subject, String text) {
+        if (to == null) return;
+        var msg = new SimpleMailMessage();
+        msg.setTo(to);
+        msg.setSubject(subject);
+        msg.setText(text);
+        try {
+            mail.send(msg);
+        } catch (Exception e) {
+            System.out.println("Email failed: " + e.getMessage());
+        }
+    }
     private Booking myDelivery(Jwt jwt, Long id) {
         Booking b = bookings.findById(id).orElseThrow();
         check(b.getTrip().getTraveler().getId().equals(Long.valueOf(jwt.getSubject())), "Not your trip");

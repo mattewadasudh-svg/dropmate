@@ -36,4 +36,13 @@ public class UserController {
         user.setName(name);
         return users.save(user);
     }
+    @PostMapping("/api/users/me/phone")
+    public User setPhone(@AuthenticationPrincipal Jwt jwt, @RequestParam String phone) {
+        if (!phone.matches("[6-9]\\d{9}")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid phone");
+        }
+        User user = me(jwt);
+        user.setPhone(phone);
+        return users.save(user);
+    }
 }

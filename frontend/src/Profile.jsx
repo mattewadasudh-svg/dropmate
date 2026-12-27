@@ -6,6 +6,7 @@ const button = 'w-full rounded-xl bg-sky-600 p-3 font-semibold text-white'
 export default function Profile() {
   const [user, setUser] = useState(null)
   const [name, setName] = useState('')
+  const [phone, setPhone] = useState('')
   const [aadhaar, setAadhaar] = useState('')
   const [message, setMessage] = useState('')
 
@@ -25,6 +26,7 @@ export default function Profile() {
     const data = await res.json()
     setUser(data)
     setName(data.name || '')
+    setPhone(data.phone || '')
     setMessage('')
   }
 
@@ -47,6 +49,9 @@ export default function Profile() {
       <input className={input} placeholder="Your name" value={name}
              onChange={e => setName(e.target.value)} />
       <button className={button} onClick={() => call('/name', { name })}>Save name</button>
+            <input className={input} inputMode="numeric" maxLength={10} placeholder="Mobile number"
+             value={phone} onChange={e => setPhone(e.target.value)} />
+      <button className={button} onClick={() => call('/phone', { phone })}>Save number</button>
       {!user.aadhaarVerified && (
         <>
           <input className={input} inputMode="numeric" maxLength={12} placeholder="12-digit number (demo)"

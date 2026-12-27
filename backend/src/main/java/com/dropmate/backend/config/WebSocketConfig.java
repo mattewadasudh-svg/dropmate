@@ -14,7 +14,8 @@ import org.springframework.web.socket.config.annotation.*;
 public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     private final JwtDecoder decoder;
     private final BookingRepository bookings;
-
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.dropmate.backend.repository.UserRepository users;
     public WebSocketConfig(JwtDecoder decoder, BookingRepository bookings) {
         this.decoder = decoder;
         this.bookings = bookings;
@@ -44,8 +45,10 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
                     if (!topic.matches("/topic/parcel/\\d+")) throw new IllegalArgumentException("Bad topic");
                     Long user = Long.valueOf(decoder.decode(h.getFirstNativeHeader("token")).getSubject());
                     var b = bookings.findById(Long.valueOf(topic.substring(14))).orElseThrow();
+                                        boolean receiver = users.findById(user).orElseThrow()
+                            .getEmail().equalsIgnoreCase(b.getReceiverEmail());
                     if (!user.equals(b.getSender().getId())
-                            && !user.equals(b.getTrip().getTraveler().getId())) {
+                            && !user.equals(b.getTrip().getTraveler().getId()) && !receiver) {
                         throw new IllegalArgumentException("Not your parcel");
                     }
                 }

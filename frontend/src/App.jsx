@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import Home from './Home'
+import Banner from './Banner'
+import photo from './assets/travel1.jpg'
 const input = 'w-full rounded-xl border border-slate-300 p-3 text-base'
 const button = 'w-full rounded-xl bg-sky-600 p-3 font-semibold text-white'
 
@@ -49,6 +51,7 @@ export default function App() {
       <div className="mx-auto max-w-md space-y-4 p-6">
         <h1 className="pt-10 text-3xl font-bold text-sky-700">DropMate</h1>
         <p className="text-slate-600">Send parcels with people already going your way.</p>
+                <Banner photo={photo} />
         {token ? (
           <>
             <p>You're logged in ✅</p>
