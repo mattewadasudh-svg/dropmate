@@ -9,9 +9,13 @@ export default function Activity() {
   const [list, setList] = useState([])
   const [otp, setOtp] = useState({})
   const [message, setMessage] = useState('')
+  const [filter, setFilter] = useState('all')   // NEW
+  const [trips, setTrips] = useState([])        // NEW
   const headers = { Authorization: `Bearer ${localStorage.getItem('token')}` }
 
   async function load() {
+    // NEW: get the trips I posted
+    fetch('/api/trips/mine', { headers }).then(r => r.ok ? r.json() : []).then(setTrips)
     const res = await fetch('/api/bookings/mine', { headers })
     if (res.ok) setList(await res.json())
     else setMessage('Could not load. Try logging in again.')
@@ -28,8 +32,32 @@ export default function Activity() {
   return (
     <div className="space-y-3">
       <h2 className="text-2xl font-bold">My activity</h2>
+
+      {/* NEW: filter buttons */}
+      <div className="flex gap-2 overflow-x-auto">
+        {[['all', 'All'], ['sender', 'Sent'], ['traveler', 'Carrying'],
+          ['receiver', 'Receiving'], ['trips', 'My trips']].map(([key, label]) => (
+          <button key={key} onClick={() => setFilter(key)}
+                  className={`shrink-0 rounded-full px-3 py-1 text-sm ${filter === key ? 'bg-sky-600 text-white' : 'bg-white'}`}>
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {/* NEW: my posted trips */}
+      {filter === 'trips' && trips.map(t => (
+        <div key={t.id} className="rounded-2xl bg-white p-4 shadow">
+          <p className="font-semibold">{t.fromCity} → {t.toCity}</p>
+          <p className="text-sm text-slate-500">
+            {new Date(t.departureTime).toLocaleString()} · {t.availableWeightKg} kg left
+          </p>
+        </div>
+      ))}
+
       <p>{message}</p>
-      {list.map(b => {
+
+      {/* CHANGED: added .filter(...) */}
+      {list.filter(b => filter === 'all' || b.role === filter).map(b => {
         const step = b.status === 'BOOKED' ? 'pickup' : b.status === 'IN_TRANSIT' ? 'deliver' : null
         return (
           <div key={b.id} className="space-y-2 rounded-2xl bg-white p-4 shadow">
@@ -40,6 +68,25 @@ export default function Activity() {
               {b.role !== 'receiver' && ` · Payment: ${b.payment === 'CREATED' ? 'NOT PAID' : b.payment}`}
             </p>
             {b.contacts.map(c => <p key={c} className="text-sm break-words">{c}</p>)}
+
+            {/* NEW: amount paid or earned */}
+            {b.amount != null && b.payment !== 'CREATED' && (
+              <p className="font-semibold">
+                {b.payment === 'REFUNDED' ? `Refunded ₹${b.amount}`
+                  : b.role === 'sender' ? `You paid ₹${b.amount}`
+                  : b.payment === 'RELEASED' ? `You earned ₹${b.amount} (simulated)`
+                  : `You earn ₹${b.amount} after delivery (simulated)`}
+              </p>
+            )}
+
+            {/* NEW: rating */}
+            {b.role === 'sender' && b.status === 'DELIVERED' && (b.rating
+              ? <p>You rated ★ {b.rating}</p>
+              : <div>Rate the traveler: {[1, 2, 3, 4, 5].map(n => (
+                  <button key={n} className="px-2 text-sky-600" onClick={() => act(`${b.id}/rate?stars=${n}`)}>{n}★</button>
+                ))}</div>
+            )}
+
             {b.pickupOtp && b.status === 'BOOKED' && <p>Pickup OTP: <b>{b.pickupOtp}</b></p>}
             {b.deliveryOtp && <p>Delivery OTP: <b>{b.deliveryOtp}</b> (share only after you get the parcel)</p>}
             {b.status === 'IN_TRANSIT' && (b.role === 'traveler'

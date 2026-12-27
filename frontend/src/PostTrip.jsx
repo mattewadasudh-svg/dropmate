@@ -44,6 +44,11 @@ export default function PostTrip() {
       <h2 className="text-2xl font-bold">Post your trip</h2>
       <PlaceInput placeholder="From" onPick={p => setTrip(t => ({ ...t, from: p }))} />
       <PlaceInput placeholder="To" onPick={p => setTrip(t => ({ ...t, to: p }))} />
+              <label className="block">Travelling by
+        <select {...field('vehicle')}>
+          <option>Car</option><option>Bus</option><option>Train</option><option>Flight</option>
+        </select>
+      </label>
       <label className="block">Leaving on <input type="datetime-local" {...field('time')} /></label>
       <label className="block">Free weight (kg) <input type="number" {...field('weight')} /></label>
       <label className="block">Price per kg (₹) <input type="number" {...field('price')} /></label>

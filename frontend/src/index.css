@@ -1,1 +1,9 @@
 @import "tailwindcss";
+
+@theme {
+  --color-sky-600: #0a72e8;   /* buttons */
+  --color-sky-700: #08306b;   /* logo, headings */
+}
+
+body { background: #f5f7fa; color: #08263f; }
+button.bg-sky-600 { border-radius: 999px; }   /* pill buttons */

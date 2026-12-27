@@ -17,6 +17,7 @@ public class Booking {
     private String receiverName, receiverPhone, receiverEmail;
     private String pickupOtp, deliveryOtp, cancelledBy;
     private Integer otpTries;
+    private Integer rating;
     @Enumerated(EnumType.STRING)
     private Status status = Status.PENDING;
 }

@@ -182,6 +182,9 @@ public class BookingController {
             m.put("pickupOtp", role.equals("sender") ? b.getPickupOtp() : null);
             m.put("deliveryOtp", role.equals("receiver") && payment.equals("HELD") ? b.getDeliveryOtp() : null);
             m.put("cancelledBy", b.getCancelledBy());
+                        m.put("amount", role.equals("receiver") ? null
+                    : payments.findByBookingId(b.getId()).map(p -> p.getAmount()).orElse(null));
+            m.put("rating", b.getRating());
             list.add(m);
         }
         return list;
@@ -203,6 +206,16 @@ public class BookingController {
         } catch (Exception e) {
             System.out.println("Email failed: " + e.getMessage());
         }
+    }
+        @PostMapping("/{id}/rate")
+    public String rate(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id, @RequestParam int stars) {
+        Booking b = bookings.findById(id).orElseThrow();
+        check(b.getSender().getId().equals(Long.valueOf(jwt.getSubject()))
+                && b.getStatus() == Booking.Status.DELIVERED
+                && b.getRating() == null && stars >= 1 && stars <= 5, "Cannot rate");
+        b.setRating(stars);
+        bookings.save(b);
+        return "RATED";
     }
     private Booking myDelivery(Jwt jwt, Long id) {
         Booking b = bookings.findById(id).orElseThrow();

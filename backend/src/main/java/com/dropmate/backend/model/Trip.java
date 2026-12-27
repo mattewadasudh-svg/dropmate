@@ -19,4 +19,5 @@ public class Trip {
     private LocalDateTime departureTime;
     private BigDecimal availableWeightKg;
     private BigDecimal pricePerKg;
+        private String vehicle;
 }
