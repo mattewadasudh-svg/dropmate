@@ -11,7 +11,7 @@ function add(text) {
   log.appendChild(li);
 }
 function track() {
-  const c = new StompJs.Client({ brokerURL: 'ws://' + location.host + '/ws' });
+  const c = new StompJs.Client({ brokerURL: (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws' });
   c.onConnect = () => {
     c.subscribe('/topic/parcel/' + id.value, m => add(m.body), { token: t.value });
     add('Connected');

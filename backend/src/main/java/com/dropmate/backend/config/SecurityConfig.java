@@ -17,7 +17,11 @@ public class SecurityConfig {
     SecurityFilterChain filter(HttpSecurity http) throws Exception {
         http.csrf(c -> c.disable())
             .authorizeHttpRequests(a -> a
-            .requestMatchers("/api/auth/**", "/error", "/pay.html", "/track.html", "/ws").permitAll()                .anyRequest().authenticated())
+            .requestMatchers(
+                "/", "/index.html", "/assets/**", "/favicon.ico",
+                "/pay.html", "/track.html", "/api/auth/**", "/error", "/ws"
+            ).permitAll()
+            .anyRequest().authenticated())
             .oauth2ResourceServer(o -> o.jwt(Customizer.withDefaults()));
         return http.build();
     }

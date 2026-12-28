@@ -12,7 +12,7 @@ export default function LiveMap({ id, onStatus }) {
       { attribution: '&copy; OpenStreetMap contributors' }).addTo(map)
     let dot
 
-    const client = new Client({ brokerURL: `ws://${location.host}/ws` })
+    const client = new Client({ brokerURL: `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws` })
     client.onConnect = () => client.subscribe(`/topic/parcel/${id}`, message => {
       const data = JSON.parse(message.body)
       if (data.status) return onStatus()
