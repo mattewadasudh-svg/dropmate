@@ -19,25 +19,23 @@ const faqs = [
 
 const card = 'rounded-2xl bg-white p-5 shadow'
 const title = 'text-center text-2xl font-bold text-sky-700'
-
+const colors = ['bg-sky-100', 'bg-amber-100', 'bg-emerald-100']
 export default function Info() {
   return (
     <div className="mt-12 space-y-10">
       <section className="space-y-4">
         <h2 className={title}>How DropMate works</h2>
         <div className="grid gap-4 md:grid-cols-3">
-          {steps.map(([head, text]) => (
-            <div key={head} className={card}><b>{head}</b><p className="text-slate-600">{text}</p></div>
-          ))}
+          {steps.map(([head, text],i) => (
+            <div key={head} className={`rounded-2xl p-5 shadow ${colors[i]}`}><b>{head}</b><p className="text-slate-600">{text}</p></div>          ))}
         </div>
       </section>
 
       <section className="space-y-4">
         <h2 className={title}>Safety rules for everyone</h2>
         <div className="grid gap-4 md:grid-cols-3">
-          {roles.map(([role, rules]) => (
-            <div key={role} className={card}>
-              <b>{role}</b>
+          {roles.map(([role, rules],i) => (
+            <div key={role} className={`rounded-2xl p-5 shadow ${colors[i]}`}>              <b>{role}</b>
               <ul className="list-disc pl-5 text-slate-600">{rules.map(r => <li key={r}>{r}</li>)}</ul>
             </div>
           ))}

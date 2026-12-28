@@ -3,26 +3,33 @@ package com.dropmate.backend.controller;
 import com.dropmate.backend.model.User;
 import com.dropmate.backend.repository.UserRepository;
 import java.security.SecureRandom;
-import java.util.Map;
+import java.time.Instant;
+import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.http.HttpStatus;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
-import org.springframework.web.bind.annotation.*;
-import org.springframework.web.server.ResponseStatusException;
-import java.time.Instant;
+
+import com.dropmate.backend.service.EmailService;
+
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.*;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
+
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {
-    private final UserRepository users;
-    private final JavaMailSender mail;
-    private final Map<String, String> otps = new ConcurrentHashMap<>();
-    private final SecureRandom random = new SecureRandom();
-    private final JwtEncoder encoder;
+    private record Otp(String code, Instant expires) {}
 
-    public AuthController(UserRepository users, JavaMailSender mail, JwtEncoder encoder) {
+    private final UserRepository users;
+    private final EmailService mail;
+    private final JwtEncoder encoder;
+    private final Map<String, Otp> otps = new ConcurrentHashMap<>();
+    private final Map<String, List<Instant>> sent = new ConcurrentHashMap<>(); // when we sent OTPs
+    private final SecureRandom random = new SecureRandom();
+
+    public AuthController(UserRepository users, EmailService mail, JwtEncoder encoder) {
         this.users = users;
         this.mail = mail;
         this.encoder = encoder;
@@ -30,30 +37,50 @@ public class AuthController {
 
     @PostMapping("/send-otp")
     public String sendOtp(@RequestParam String email) {
-        String otp = String.valueOf(100000 + random.nextInt(900000));
-        otps.put(email, otp);
+        String id = email.trim().toLowerCase();
+        Instant now = Instant.now();
+        boolean[] allowed = {false};
+
+        sent.compute(id, (key, old) -> {
+            List<Instant> recent = old == null ? new ArrayList<>() : new ArrayList<>(old);
+            recent.removeIf(t -> t.isBefore(now.minusSeconds(3600)));      // keep last hour
+            if (recent.size() < 5
+                    && (recent.isEmpty() || recent.getLast().isBefore(now.minusSeconds(60)))) {
+                recent.add(now);
+                allowed[0] = true;
+            }
+            return recent;
+        });
+        if (!allowed[0]) {
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Please wait");
+        }
+
+        String code = String.valueOf(100000 + random.nextInt(900000));
+        otps.put(id, new Otp(code, now.plusSeconds(300)));                 // 5 minutes
 
         SimpleMailMessage msg = new SimpleMailMessage();
-        msg.setTo(email);
+        msg.setTo(id);
         msg.setSubject("Your DropMate OTP");
-        msg.setText("Your OTP is " + otp);
-        mail.send(msg);
+        msg.setText("Your OTP is " + code + ". It is valid for 5 minutes.");
+        mail.sendEmail(id, "Your DropMate OTP", "Your OTP is " + code + ". It is valid for 5 minutes.");
         return "OTP sent";
     }
 
-        @PostMapping("/verify-otp")
+    @PostMapping("/verify-otp")
     public Map<String, String> verifyOtp(@RequestParam String email, @RequestParam String otp) {
-        if (!otp.equals(otps.remove(email))) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Wrong OTP");
+        String id = email.trim().toLowerCase();
+        Otp saved = otps.remove(id);                                       // one try only
+        if (saved == null || Instant.now().isAfter(saved.expires()) || !saved.code().equals(otp)) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Wrong or expired OTP");
         }
-        User user = users.findByEmail(email).orElseGet(() -> {
+        User user = users.findByEmail(id).orElseGet(() -> {
             User u = new User();
-            u.setEmail(email);
+            u.setEmail(id);
             return users.save(u);
         });
         JwtClaimsSet claims = JwtClaimsSet.builder()
-            .subject(String.valueOf(user.getId()))        // who you are
-            .expiresAt(Instant.now().plusSeconds(86400))  // valid 1 day
+            .subject(String.valueOf(user.getId()))
+            .expiresAt(Instant.now().plusSeconds(86400))
             .build();
         JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();
         String token = encoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();
