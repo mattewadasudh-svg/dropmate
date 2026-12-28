@@ -8,8 +8,7 @@ import java.time.LocalDateTime;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.*;
 import org.springframework.http.HttpStatus;
-import org.springframework.mail.SimpleMailMessage;
-import org.springframework.mail.javamail.JavaMailSender;
+import com.dropmate.backend.service.EmailService;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -25,7 +24,7 @@ public class BookingController {
     @Autowired private UserRepository users;
     @Autowired private PaymentRepository payments;
     @Autowired private SimpMessagingTemplate live;
-    @Autowired private JavaMailSender mail;
+    @Autowired private EmailService mail;
     @Value("${razorpay.key}") private String key;
     @Value("${razorpay.secret}") private String secret;
     private final SecureRandom random = new SecureRandom();
@@ -129,25 +128,13 @@ public class BookingController {
             refund = " A refund to the sender has been started.";
         }
 
-        var msg = new SimpleMailMessage();
-        msg.setTo(b.getSender().getEmail(), b.getTrip().getTraveler().getEmail());
-        msg.setSubject("DropMate booking " + id + " cancelled");
-        msg.setText("Cancelled by the " + who + "." + refund);
-        try {
-            mail.send(msg);
-        } catch (Exception e) {
-            System.out.println("Cancel email failed: " + e.getMessage());
-        }
+        String cancelSubject = "DropMate booking " + id + " cancelled";
+        String cancelBody = "Cancelled by the " + who + "." + refund;
+        email(b.getSender().getEmail(), cancelSubject, cancelBody);
+        email(b.getTrip().getTraveler().getEmail(), cancelSubject, cancelBody);
             if (!refund.isEmpty()) {   // only paid bookings sent the receiver an OTP
-            var note = new SimpleMailMessage();
-            note.setTo(b.getReceiverEmail());
-            note.setSubject("DropMate delivery cancelled");
-            note.setText("This delivery was cancelled. Please ignore the OTP sent earlier.");
-            try {
-                mail.send(note);
-            } catch (Exception e) {
-                System.out.println("Receiver email failed: " + e.getMessage());
-            }
+            email(b.getReceiverEmail(), "DropMate delivery cancelled",
+                "This delivery was cancelled. Please ignore the OTP sent earlier.");
         }
         return "CANCELLED";
     }
@@ -197,12 +184,8 @@ public class BookingController {
 
     private void email(String to, String subject, String text) {
         if (to == null) return;
-        var msg = new SimpleMailMessage();
-        msg.setTo(to);
-        msg.setSubject(subject);
-        msg.setText(text);
         try {
-            mail.send(msg);
+            mail.sendEmail(to, subject, text);
         } catch (Exception e) {
             System.out.println("Email failed: " + e.getMessage());
         }

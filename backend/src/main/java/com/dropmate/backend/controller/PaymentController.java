@@ -8,8 +8,7 @@ import java.util.Map;
 import org.json.JSONObject;
 import org.springframework.beans.factory.annotation.*;
 import org.springframework.http.HttpStatus;
-import org.springframework.mail.SimpleMailMessage;
-import org.springframework.mail.javamail.JavaMailSender;
+import com.dropmate.backend.service.EmailService;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
@@ -20,7 +19,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class PaymentController {
     @Autowired private BookingRepository bookings;
     @Autowired private PaymentRepository payments;
-    @Autowired private JavaMailSender mail;
+    @Autowired private EmailService mail;
     @Value("${razorpay.key}") private String key;
     @Value("${razorpay.secret}") private String secret;
 
@@ -58,13 +57,13 @@ public class PaymentController {
         p.setStatus(Payment.Status.HELD);
         payments.save(p);
 
-        var msg = new SimpleMailMessage();
-        msg.setTo(p.getBooking().getReceiverEmail());
-        msg.setSubject("Your DropMate delivery OTP");
-        msg.setText("Give this OTP to the traveler only after you get the parcel: "
-                + p.getBooking().getDeliveryOtp());
         try {
-            mail.send(msg);
+            mail.sendEmail(
+                p.getBooking().getReceiverEmail(),
+                "Your DropMate delivery OTP",
+                "Give this OTP to the traveler only after you get the parcel: "
+                        + p.getBooking().getDeliveryOtp()
+            );
         } catch (Exception e) {
             System.out.println("Receiver email failed: " + e.getMessage());
         }
